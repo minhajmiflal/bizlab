@@ -23,18 +23,129 @@ gsap.registerPlugin(ScrollTrigger);
 
 const App = () => {
   const rootRef = useRef(null);
+  const splashRef = useRef(null);
+  const splashBulbRef = useRef(null);
+  const splashCardsRef = useRef([]);
+  const splashNodesRef = useRef([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedShowcase, setSelectedShowcase] = useState(null);
+  const [loadingProgress, setLoadingProgress] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const setSplashCardRef = (element) => {
+    if (!element || splashCardsRef.current.includes(element)) {
+      return;
+    }
+
+    splashCardsRef.current.push(element);
+  };
+
+  const setSplashNodeRef = (element) => {
+    if (!element || splashNodesRef.current.includes(element)) {
+      return;
+    }
+
+    splashNodesRef.current.push(element);
+  };
 
   useEffect(() => {
-    const shouldLock = menuOpen || Boolean(selectedShowcase);
+    const shouldLock = menuOpen || Boolean(selectedShowcase) || isLoading;
 
     document.body.classList.toggle('is-locked', shouldLock);
 
     return () => {
       document.body.classList.remove('is-locked');
     };
-  }, [menuOpen, selectedShowcase]);
+  }, [menuOpen, selectedShowcase, isLoading]);
+
+  useEffect(() => {
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      setLoadingProgress(100);
+      setIsLoading(false);
+      return undefined;
+    }
+
+    let settled = false;
+    let progress = 0;
+
+    gsap.set(splashCardsRef.current, {
+      opacity: 0,
+      scale: 0.7,
+      y: 80,
+      rotate: () => gsap.utils.random(-8, 8),
+    });
+
+    const nodePulse = gsap.to(splashNodesRef.current, {
+      opacity: 1,
+      scale: 1.2,
+      duration: 0.55,
+      stagger: {
+        each: 0.08,
+        repeat: -1,
+        yoyo: true,
+      },
+      ease: 'sine.inOut',
+    });
+
+    const interval = window.setInterval(() => {
+      progress += Math.max(1, Math.round((100 - progress) * 0.09));
+
+      if (progress >= 100) {
+        progress = 100;
+      }
+
+      setLoadingProgress(progress);
+
+      if (progress < 100 || settled) {
+        return;
+      }
+
+      settled = true;
+      window.clearInterval(interval);
+      nodePulse.kill();
+
+      const splashTl = gsap.timeline({
+        onComplete: () => {
+          setIsLoading(false);
+        },
+      });
+
+      splashTl
+        .to(splashBulbRef.current, {
+          scale: 0.45,
+          rotation: 24,
+          filter: 'blur(10px)',
+          opacity: 0,
+          duration: 0.68,
+          ease: 'power4.in',
+        })
+        .to(
+          splashCardsRef.current,
+          {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            rotate: 0,
+            stagger: 0.08,
+            duration: 0.82,
+            ease: 'power3.out',
+          },
+          '-=0.26',
+        )
+        .to(splashRef.current, {
+          autoAlpha: 0,
+          duration: 0.65,
+          ease: 'power2.out',
+        });
+    }, 120);
+
+    return () => {
+      window.clearInterval(interval);
+      nodePulse.kill();
+    };
+  }, []);
 
   useEffect(() => {
     const handleEscape = (event) => {
@@ -314,6 +425,42 @@ const App = () => {
 
   return (
     <div className="app-shell" ref={rootRef}>
+      <div className={`splash-screen ${isLoading ? 'is-active' : 'is-finished'}`} ref={splashRef}>
+        <div className="splash-screen__bulb" ref={splashBulbRef} aria-hidden="true">
+          <span className="bulb-core" />
+          <span className="bulb-glass" />
+          <span className="bulb-neck" />
+          <span className="bulb-base" />
+          <div className="bulb-nodes">
+            {Array.from({ length: 12 }).map((_, index) => (
+              <span
+                className="bulb-node"
+                key={`node-${index + 1}`}
+                ref={setSplashNodeRef}
+                style={{ '--i': index }}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="splash-screen__cards" aria-hidden="true">
+          <article className="splash-card" ref={setSplashCardRef}>
+            <span>Creativity</span>
+          </article>
+          <article className="splash-card" ref={setSplashCardRef}>
+            <span>Data</span>
+          </article>
+          <article className="splash-card" ref={setSplashCardRef}>
+            <span>Strategy</span>
+          </article>
+        </div>
+        <div className="splash-screen__meta">
+          <p>Initializing Bizlab experience</p>
+          <div className="splash-progress" role="progressbar" aria-valuenow={loadingProgress} aria-valuemin={0} aria-valuemax={100}>
+            <span style={{ transform: `scaleX(${loadingProgress / 100})` }} />
+          </div>
+          <strong>{loadingProgress}%</strong>
+        </div>
+      </div>
       <div className="app-noise" aria-hidden="true" />
       <div className="scroll-progress" aria-hidden="true">
         <span className="scroll-progress__bar" />
